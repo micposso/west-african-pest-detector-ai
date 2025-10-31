@@ -1,0 +1,72 @@
+import React, { useState } from 'react';
+import * as ort from 'onnxruntime-web';
+import { Button, Container, Typography, Box, TextField } from '@mui/material';
+
+const MODEL_URL = '/model.onnx';
+
+export default function App() {
+  const [image, setImage] = useState(null);
+  const [predictions, setPredictions] = useState([]);
+
+  const preprocess = async (img) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 224;
+    canvas.height = 224;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, 224, 224);
+    const imageData = ctx.getImageData(0, 0, 224, 224).data;
+    const floatArray = new Float32Array(1 * 3 * 224 * 224);
+    for (let i = 0; i < 224 * 224; i++) {
+      floatArray[i] = imageData[i * 4] / 255;
+      floatArray[i + 224 * 224] = imageData[i * 4 + 1] / 255;
+      floatArray[i + 2 * 224 * 224] = imageData[i * 4 + 2] / 255;
+    }
+    return new ort.Tensor('float32', floatArray, [1, 3, 224, 224]);
+  };
+
+  const handleUpload = async (e) => {
+    const file = e.target.files[0];
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    img.onload = async () => {
+      setImage(img.src);
+      const tensor = await preprocess(img);
+      const session = await ort.InferenceSession.create(MODEL_URL);
+      const feeds = { input: tensor };
+      const output = await session.run(feeds);
+      const logits = output.logits.data;
+      const probs = Array.from(logits).map(x => (x * 100).toFixed(2));
+      setPredictions(probs);
+    };
+  };
+
+  return (
+    <Container>
+      <Typography variant="h4" gutterBottom>Pest Classifier</Typography>
+      <Button variant="contained" component="label">
+        Upload Image
+        <input type="file" hidden accept="image/*" onChange={handleUpload} />
+      </Button>
+      {image && (
+        <Box mt={2}>
+          <img src={image} alt="Uploaded" style={{ maxWidth: "300px" }} />
+        </Box>
+      )}
+      {predictions.length > 0 && (
+        <Box mt={2}>
+          <Typography variant="h6">Predictions</Typography>
+          {predictions.map((p, i) => (
+            <TextField
+              key={i}
+              label={`Class ${i}`}
+              value={`${p}%`}
+              fullWidth
+              margin="dense"
+              InputProps={{ readOnly: true }}
+            />
+          ))}
+        </Box>
+      )}
+    </Container>
+  );
+}
