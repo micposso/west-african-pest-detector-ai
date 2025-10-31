@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import * as ort from 'onnxruntime-web';
-import { Button, Container, Typography, Box, TextField } from '@mui/material';
+import { Button, Container, Typography, Box, TextField, CircularProgress } from '@mui/material';
 
 const MODEL_URL = '/model.onnx';
 
 export default function App() {
   const [image, setImage] = useState(null);
   const [predictions, setPredictions] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   const preprocess = async (img) => {
     const canvas = document.createElement('canvas');
@@ -30,13 +31,21 @@ export default function App() {
     img.src = URL.createObjectURL(file);
     img.onload = async () => {
       setImage(img.src);
-      const tensor = await preprocess(img);
-      const session = await ort.InferenceSession.create(MODEL_URL);
-      const feeds = { input: tensor };
-      const output = await session.run(feeds);
-      const logits = output.logits.data;
-      const probs = Array.from(logits).map(x => (x * 100).toFixed(2));
-      setPredictions(probs);
+      setLoading(true);
+      setPredictions([]);
+      try {
+        const tensor = await preprocess(img);
+        const session = await ort.InferenceSession.create(MODEL_URL);
+        const feeds = { input: tensor };
+        const output = await session.run(feeds);
+        const logits = output.logits.data;
+        const probs = Array.from(logits).map(x => (x * 100).toFixed(2));
+        setPredictions(probs);
+      } catch (error) {
+        console.error('Error during inference:', error);
+      } finally {
+        setLoading(false);
+      }
     };
   };
 
@@ -50,6 +59,12 @@ export default function App() {
       {image && (
         <Box mt={2}>
           <img src={image} alt="Uploaded" style={{ maxWidth: "300px" }} />
+        </Box>
+      )}
+      {loading && (
+        <Box mt={2} display="flex" justifyContent="center" alignItems="center">
+          <CircularProgress />
+          <Typography variant="body1" sx={{ ml: 2 }}>Processing image...</Typography>
         </Box>
       )}
       {predictions.length > 0 && (
