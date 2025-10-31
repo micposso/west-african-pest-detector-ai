@@ -3,6 +3,14 @@ import * as ort from 'onnxruntime-web';
 import { Button, Container, Typography, Box, TextField, CircularProgress } from '@mui/material';
 
 const MODEL_URL = '/model.onnx';
+const CLASS_NAMES = [
+  'bean_bruchid',
+  'fall_armyworm',
+  'maruca',
+  'other',
+  'stemborer',
+  'whitefly'
+];
 
 export default function App() {
   const [image, setImage] = useState(null);
@@ -39,8 +47,13 @@ export default function App() {
         const feeds = { input: tensor };
         const output = await session.run(feeds);
         const logits = output.logits.data;
-        const probs = Array.from(logits).map(x => (x * 100).toFixed(2));
-        setPredictions(probs);
+        const predictionsWithNames = Array.from(logits)
+          .map((prob, index) => ({
+            className: CLASS_NAMES[index],
+            probability: parseFloat((prob * 100).toFixed(2))
+          }))
+          .sort((a, b) => b.probability - a.probability);
+        setPredictions(predictionsWithNames);
       } catch (error) {
         console.error('Error during inference:', error);
       } finally {
@@ -70,11 +83,11 @@ export default function App() {
       {predictions.length > 0 && (
         <Box mt={2}>
           <Typography variant="h6">Predictions</Typography>
-          {predictions.map((p, i) => (
+          {predictions.map((pred, i) => (
             <TextField
               key={i}
-              label={`Class ${i}`}
-              value={`${p}%`}
+              label={pred.className.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+              value={`${pred.probability}%`}
               fullWidth
               margin="dense"
               InputProps={{ readOnly: true }}
